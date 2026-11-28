@@ -26178,7 +26178,7 @@ uniform float uSweepX, uSweepK;`).replace("#include <emissivemap_fragment>", `#i
       let cs = new Mesh(new PlaneGeometry(3.4, 0.75).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: contactShadowTexture(), transparent: !0, opacity: 0.85, depthWrite: !1, color: 0 }));
       cs.material.alphaMap = cs.material.map, cs.material.map = null, cs.position.y = 2e-3, cs.renderOrder = 1, this.scene.add(cs), this.scene.add(new HemisphereLight(2761024, 328711, 0.35));
       let key = new DirectionalLight(15920895, 1.6);
-      key.position.set(1.5, 5, 3), key.castShadow = !0, key.shadow.mapSize.set(2048, 2048), key.shadow.camera.left = -2, key.shadow.camera.right = 2, key.shadow.camera.top = 2, key.shadow.camera.bottom = -2, key.shadow.radius = 6, key.shadow.bias = -4e-4, this.key = key, this.scene.add(key), this.rimL = new SpotLight(10833407, 30, 12, 0.6, 0.8, 1.5), this.rimL.position.set(-3, 1.6, -2.5), this.rimR = new SpotLight(8862719, 30, 12, 0.6, 0.8, 1.5), this.rimR.position.set(3, 1.6, -2.5), this.scene.add(this.rimL, this.rimR), this.scanLight = new PointLight(11563263, 0, 1.4, 1.6), this.scene.add(this.scanLight), this.scanBar = new Mesh(new BoxGeometry(5e-3, 5e-3, 0.42), new MeshBasicMaterial({ color: new Color(PURPLE).multiplyScalar(6) })), this.scene.add(this.scanBar), this.scanGlow = new Sprite(new SpriteMaterial({ map: glowTexture(128), blending: AdditiveBlending, transparent: !0, depthWrite: !1 })), this.scanGlow.scale.set(0.22, 0.22, 1), this.scene.add(this.scanGlow), this.ledFill = new PointLight(10833407, 0, 2.2, 1.6), this.ledFill.position.set(0, 0.25, 0.4), this.warnFill = new PointLight(10833407, 0, 1.6, 1.6), this.warnFill.position.set(1.15, 0.3, 0.3), this.warnFill2 = new PointLight(10833407, 0, 1.6, 1.6), this.warnFill2.position.set(-1.15, 0.3, 0.3), this.scene.add(this.ledFill, this.warnFill, this.warnFill2), this.renderer = renderer, renderer.shadowMap.enabled = !0, renderer.shadowMap.type = PCFSoftShadowMap;
+      key.position.set(1.5, 5, 3), key.castShadow = !0, key.shadow.mapSize.set(2048, 2048), key.shadow.camera.left = -2, key.shadow.camera.right = 2, key.shadow.camera.top = 2, key.shadow.camera.bottom = -2, key.shadow.radius = 6, key.shadow.bias = -4e-4, key.shadow.autoUpdate = !1, key.shadow.needsUpdate = !0, this._shadowSig = null, this.key = key, this.scene.add(key), this.rimL = new SpotLight(10833407, 30, 12, 0.6, 0.8, 1.5), this.rimL.position.set(-3, 1.6, -2.5), this.rimR = new SpotLight(8862719, 30, 12, 0.6, 0.8, 1.5), this.rimR.position.set(3, 1.6, -2.5), this.scene.add(this.rimL, this.rimR), this.ledFill = new PointLight(10833407, 0, 2.2, 1.6), this.ledFill.position.set(0, 0.25, 0.4), this.warnFill = new PointLight(10833407, 0, 1.6, 1.6), this.warnFill.position.set(1.15, 0.3, 0.3), this.warnFill2 = new PointLight(10833407, 0, 1.6, 1.6), this.warnFill2.position.set(-1.15, 0.3, 0.3), this.scene.add(this.ledFill, this.warnFill, this.warnFill2), this.renderer = renderer, renderer.shadowMap.enabled = !0, renderer.shadowMap.type = PCFSoftShadowMap;
     }
     setSize(w, h, pr) {
       let res = Math.round(Math.min(1024, 0.55 * Math.max(w, h) * Math.min(pr, 1.5)));
@@ -26194,7 +26194,14 @@ uniform float uSweepX, uSweepK;`).replace("#include <emissivemap_fragment>", `#i
       }
       this.camera.position.set(px2, py2, pz2), this.camera.lookAt(tx, ty, tz), this.camera.fov = cam.fov, this.camera.updateProjectionMatrix();
       let d = v > 0.5 && V ? sequenceState(V.t, this._vs || (this._vs = defaultDeviceState())) : S.dev;
-      this.device.set(d), this.scanLight.intensity = 0, this.scanBar.visible = !1, this.scanGlow.visible = !1, this.ledFill.intensity = d.ledStrip * d.acrylic * 1.2, this.device.panelLMat.userData.tipQuiet.value = S.viewer > 0.5 ? 1 : 0, this.warnFill.intensity = this.warnFill2.intensity = d.ledWarn * 0.8 + d.ledInd * 0.15, this.gU.uDev.value.set(d.ledStrip * d.acrylic, d.ledWarn * Math.min(1, d.warn * 2), d.ledInd, 0), this.gU.uDim.value = S.dim, this.rimL.intensity = this.rimR.intensity = 14 * S.rim, this.key.intensity = 1.6 * S.key, this.bg.material.uniforms.uGlow.value = S.bgGlow;
+      this.device.set(d);
+      let casters = this._casters || (this._casters = Object.values(this.device.meshes).filter((m) => m.castShadow)), sig = this._shadowSig || (this._shadowSig = new Float64Array(casters.length * 17).fill(NaN)), moved = !1;
+      for (let i = 0, o = 0; i < casters.length; i++, o += 17) {
+        let e = casters[i].matrix.elements, vis = casters[i].visible ? 1 : 0;
+        sig[o] !== vis && (sig[o] = vis, moved = !0);
+        for (let j = 0; j < 16; j++) sig[o + 1 + j] !== e[j] && (sig[o + 1 + j] = e[j], moved = !0);
+      }
+      moved && (this.key.shadow.needsUpdate = !0), this.ledFill.intensity = d.ledStrip * d.acrylic * 1.2, this.device.panelLMat.userData.tipQuiet.value = S.viewer > 0.5 ? 1 : 0, this.warnFill.intensity = this.warnFill2.intensity = d.ledWarn * 0.8 + d.ledInd * 0.15, this.gU.uDev.value.set(d.ledStrip * d.acrylic, d.ledWarn * Math.min(1, d.warn * 2), d.ledInd, 0), this.gU.uDim.value = S.dim, this.rimL.intensity = this.rimR.intensity = 14 * S.rim, this.key.intensity = 1.6 * S.key, this.bg.material.uniforms.uGlow.value = S.bgGlow;
       let sw = S.sweep || 0;
       if (sw > 1e-3 && sw < 0.999) {
         let x = -1.5 + 3 * (sw * sw * (3 - 2 * sw)), k = Math.pow(Math.sin(Math.PI * sw), 0.55);
@@ -26753,13 +26760,21 @@ uniform float uSweepX, uSweepK;`).replace("#include <emissivemap_fragment>", `#i
       let f = 2 * Math.atan(Math.tan(MathUtils.degToRad(fov2) / 2) * Math.pow(refAspect / a, 0.62));
       return Math.min(82, MathUtils.radToDeg(f));
     }, resize = () => {
-      renderer.setPixelRatio(pr), renderer.setSize(W(), H(), !1), post.composer.setPixelRatio(pr), post.composer.setSize(W(), H()), post.final.uniforms.uRes.value.set(W() * pr, H() * pr);
+      params.has("pr") || (pr = Math.min(pr, Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.6))), renderer.setPixelRatio(pr), renderer.setSize(W(), H(), !1), post.composer.setPixelRatio(pr), post.composer.setSize(W(), H()), post.final.uniforms.uRes.value.set(W() * pr, H() * pr);
       for (let w of worlds)
         w.camera.aspect = W() / H(), w.camera.updateProjectionMatrix(), w.setSize && w.setSize(W(), H(), pr);
     };
-    resize(), addEventListener("resize", () => {
-      resize();
+    resize();
+    let resizePending = !1;
+    addEventListener("resize", () => {
+      resizePending = !0;
     });
+    let watchDpr = () => {
+      matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
+        resizePending = !0, watchDpr();
+      }, { once: !0 });
+    };
+    watchDpr();
     let fovScale = (fov2) => fovAdj(fov2) / fov2, introCam = { blur: 0, distort: 0 };
     setLoad(0.82, "COMPILING SHADERS"), await nextFrame();
     let camOf = (i) => i === 0 ? P.camL : i === 1 ? P.camC : P.camS;
@@ -26858,7 +26873,16 @@ uniform float uSweepX, uSweepK;`).replace("#include <emissivemap_fragment>", `#i
     }), phases = [...document.querySelectorAll("#bIntro .phase")].map((el) => {
       let [a, b] = el.dataset.p.split(",").map(Number);
       return { el, a, b };
-    }), heroTitle = $("heroTitle"), scrollHintEl = $("scrollHint"), introDone = !1, sweepFired = !1, SW = { v: 0 }, lastCh = -1, lastStep = -2, lastPr = -2, viewerOn = !1, prItems = [...document.querySelectorAll("#principle li")], densBar = $("densBar"), densVal = $("densVal"), viewerLayer = $("viewerLayer"), vState = $("vState"), vStateBox = vState.parentElement, vProg = $("vProg"), V = P.viewer, pad = $("viewerPad"), btnOpen = $("btnOpen"), btnClose = $("btnClose"), drag = null;
+    }), heroTitle = $("heroTitle"), scrollHintEl = $("scrollHint"), introDone = !1, sweepFired = !1, SW = { v: 0 }, lastCh = -1, lastStep = -2, lastPr = -2, viewerOn = !1, prItems = [...document.querySelectorAll("#principle li")], densBar = $("densBar"), densVal = $("densVal"), viewerLayer = $("viewerLayer"), vState = $("vState"), vStateBox = vState.parentElement, vProg = $("vProg"), progEl = $("prog"), angleEl = $("angleVal"), cacheOf = (el) => el.__hc || (el.__hc = {}), setVar = (el, name, v) => {
+      let c = cacheOf(el);
+      c[name] !== v && (c[name] = v, el.style.setProperty(name, v));
+    }, setSt = (el, prop, v) => {
+      let c = cacheOf(el);
+      c[prop] !== v && (c[prop] = v, el.style[prop] = v);
+    }, setTxt = (el, v) => {
+      let c = cacheOf(el);
+      c.text !== v && (c.text = v, el.textContent = v);
+    }, V = P.viewer, pad = $("viewerPad"), btnOpen = $("btnOpen"), btnClose = $("btnClose"), drag = null;
     function endDrag() {
       if (drag) {
         try {
@@ -26908,11 +26932,11 @@ uniform float uSweepX, uSweepK;`).replace("#include <emissivemap_fragment>", `#i
       let hq = P.intro.q, sq = P.intro.s;
       for (let r of ranged) {
         let fin = smooth4(ramp3(sq, r.a, r.a + 0.09)), fout = r.b >= 0.97 ? 1 : 1 - smooth4(ramp3(sq, r.b - 0.08, r.b));
-        r.el.style.setProperty("--in", fin.toFixed(4)), r.el.style.setProperty("--out", fout.toFixed(4)), r.el.style.visibility = fin * fout < 2e-3 ? "hidden" : "visible";
+        setVar(r.el, "--in", fin.toFixed(4)), setVar(r.el, "--out", fout.toFixed(4)), setSt(r.el, "visibility", fin * fout < 2e-3 ? "hidden" : "visible");
       }
-      heroTitle.style.setProperty("--out", (1 - smooth4(ramp3(hq, 0.2, 0.34))).toFixed(4)), heroTitle.style.transform = `translateY(${(-hq * 120).toFixed(1)}px)`, introDone && (scrollHintEl.style.opacity = String(1 - ramp3(hq, 0.02, 0.1)));
-      for (let ph of phases) ph.el.style.setProperty("--in", (smooth4(ramp3(hq, ph.a, ph.a + 0.05)) * (1 - smooth4(ramp3(hq, ph.b - 0.05, ph.b)))).toFixed(3));
-      $("prog").style.width = `${t2 / TOTAL * 100}%`;
+      setVar(heroTitle, "--out", (1 - smooth4(ramp3(hq, 0.2, 0.34))).toFixed(4)), setSt(heroTitle, "transform", `translateY(${(-hq * 120).toFixed(1)}px)`), introDone && setSt(scrollHintEl, "opacity", String(1 - ramp3(hq, 0.02, 0.1)));
+      for (let ph of phases) setVar(ph.el, "--in", (smooth4(ramp3(hq, ph.a, ph.a + 0.05)) * (1 - smooth4(ramp3(hq, ph.b - 0.05, ph.b)))).toFixed(3));
+      setSt(progEl, "width", `${t2 / TOTAL * 100}%`);
       let ci = 0;
       for (let i = 0; i < CHAPTERS.length; i++) t2 >= CHAPTERS[i][1] - 0.01 && (ci = i);
       ci !== lastCh && (lastCh = ci, $("sceneNo").textContent = String(ci + 1).padStart(2, "0"), $("sceneName").textContent = CHAPTERS[ci][2], chapterBtns.forEach((b, i) => b.classList.toggle("on", i === ci)));
@@ -26920,31 +26944,35 @@ uniform float uSweepX, uSweepK;`).replace("#include <emissivemap_fragment>", `#i
       for (let i = 0; i < STEPS.length - 1; i++) t2 >= STEPS[i] && t2 < STEPS[i + 1] && (si = i);
       si !== lastStep && (lastStep = si, railItems.forEach((li, i) => {
         li.classList.toggle("on", i === si), li.classList.toggle("done", si >= 0 && i < si);
-      })), $("angleVal").textContent = Math.round(90 * mech2(P.city.dev.panel));
+      })), setTxt(angleEl, String(Math.round(90 * mech2(P.city.dev.panel))));
       let pi = -1;
       for (let i = 0; i < PRINCIPLE.length - 1; i++) t2 >= PRINCIPLE[i] && t2 < PRINCIPLE[i + 1] && (pi = i);
       pi !== lastPr && (lastPr = pi, prItems.forEach((li, i) => li.classList.toggle("on", i === pi)));
       let jam = P.city.jam;
-      densBar.style.width = `${12 + jam * 86}%`;
+      setSt(densBar, "width", `${12 + jam * 86}%`);
       let dl = jam < 0.3 ? "FLOW" : jam < 0.75 ? "DENSE" : "CONGESTED";
       densVal.textContent !== dl && (densVal.textContent = dl);
       let vOn = t2 >= VIEWER[0] && t2 <= VIEWER[1];
       vOn !== viewerOn && (viewerOn = vOn, viewerLayer.classList.toggle("active", vOn), vOn || endDrag());
       let vt = P.viewer.t, moving = vt > 2e-3 && vt < 0.998, label = moving ? P.viewer.target > 0.5 ? "DEPLOYING\u2026" : "RETRACTING\u2026" : vt >= 0.998 ? "DEPLOYED STATE" : "CLOSED STATE";
-      vState.textContent !== label && (vState.textContent = label, vStateBox.classList.toggle("open", vt >= 0.998), vStateBox.classList.toggle("moving", moving)), vProg.style.width = `${vt * 100}%`;
+      vState.textContent !== label && (vState.textContent = label, vStateBox.classList.toggle("open", vt >= 0.998), vStateBox.classList.toggle("moving", moving)), setSt(vProg, "width", `${vt * 100}%`);
     }
-    let clock = new Clock(), t = 0, acc = 0, frames = 0, ups = 0, lastChange = 0;
+    let clock = new Clock(), t = 0, acc = 0, frames = 0, ups = 0, lastChange = 0, upsWorld = -1;
     function adapt(now2) {
-      if (params.has("pr") || (acc += lastDt, frames++, acc < 1.5)) return;
+      if (params.has("pr")) return;
+      let prCap = Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.6);
+      pr > prCap + 0.01 && (pr = prCap, resize(), lastChange = now2);
+      let wNow = Math.round(P.world);
+      if (wNow !== upsWorld && (upsWorld = wNow, ups = 0), acc += lastDt, frames++, acc < 1.5) return;
       let ft = acc / frames;
       acc = 0, frames = 0;
       let maxPr = Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.6);
-      ft > 1 / 38 && pr > 0.75 ? (pr = Math.max(0.75, +(pr - 0.15).toFixed(2)), resize(), lastChange = now2) : ft < 1 / 57 && ups < 3 && now2 - lastChange > 6 && pr < maxPr - 0.05 && (pr = Math.min(+(pr + 0.1).toFixed(2), maxPr), resize(), lastChange = now2, ups++);
+      ft > 1 / 38 && pr > 0.75 ? (pr = Math.max(0.75, +(pr - 0.15).toFixed(2)), resize(), lastChange = now2) : ft < 1 / 57 && ups < 3 && now2 - lastChange > 6 && pr < maxPr - 1e-3 && (pr = Math.min(+(pr + 0.1).toFixed(2), maxPr), resize(), lastChange = now2, ups++);
     }
     let lastDt = 0;
     function frame() {
       let dt = Math.min(clock.getDelta(), 0.1);
-      t += dt, lastDt = dt, adapt(t), wheelStep(dt);
+      t += dt, lastDt = dt, resizePending && (resizePending = !1, resize()), adapt(t), wheelStep(dt);
       let dk = 1 - Math.pow(2e-3, dt);
       P.mouse.x += (P.mouse.tx - P.mouse.x) * dk * 0.35, P.mouse.y += (P.mouse.ty - P.mouse.y) * dk * 0.35, drag && (P.mouse.x *= 0.9, P.mouse.y *= 0.9);
       let vk = 1 - Math.pow(1e-4, dt);

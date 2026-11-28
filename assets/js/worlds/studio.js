@@ -87,19 +87,18 @@ export class StudioWorld {
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.left = -2; key.shadow.camera.right = 2; key.shadow.camera.top = 2; key.shadow.camera.bottom = -2;
     key.shadow.radius = 6; key.shadow.bias = -0.0004;
+    // [opt] this light and the product's shadow casters only change when the product's parts move,
+    // so the 2048 soft shadow map is redrawn only then (see update) instead of every frame
+    key.shadow.autoUpdate = false; key.shadow.needsUpdate = true;
+    this._shadowSig = null;
     this.key = key;
     this.scene.add(key);
     this.rimL = new THREE.SpotLight(0xa54dff, 30, 12, 0.6, 0.8, 1.5); this.rimL.position.set(-3, 1.6, -2.5);
     this.rimR = new THREE.SpotLight(0x873bff, 30, 12, 0.6, 0.8, 1.5); this.rimR.position.set(3, 1.6, -2.5);
     this.scene.add(this.rimL, this.rimR);
-    // travelling edge light (reveals form)
-    this.scanLight = new THREE.PointLight(0xb070ff, 0, 1.4, 1.6);
-    this.scene.add(this.scanLight);
-    this.scanBar = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.005, 0.42), new THREE.MeshBasicMaterial({ color: new THREE.Color(PURPLE).multiplyScalar(6) }));
-    this.scene.add(this.scanBar);
-    this.scanGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(128), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-    this.scanGlow.scale.set(0.22, 0.22, 1);
-    this.scene.add(this.scanGlow);
+    // [opt v3a] removed: travelling edge light (scanLight / scanBar / scanGlow). update() forced it
+    // off every frame (intensity 0, hidden), so it never appeared; a 0-intensity light still costs
+    // shading work on every lit material.
     // LED fill under the product
     this.ledFill = new THREE.PointLight(0xa54dff, 0, 2.2, 1.6); this.ledFill.position.set(0, 0.25, 0.4);
     this.warnFill = new THREE.PointLight(0xa54dff, 0, 1.6, 1.6); this.warnFill.position.set(1.15, 0.3, 0.3);
@@ -132,7 +131,16 @@ export class StudioWorld {
     this.camera.fov = cam.fov; this.camera.updateProjectionMatrix();
     const d = v > 0.5 && V ? sequenceState(V.t, this._vs || (this._vs = defaultDeviceState())) : S.dev;
     this.device.set(d);
-    this.scanLight.intensity = 0; this.scanBar.visible = false; this.scanGlow.visible = false;
+    // [opt] redraw the key-light shadow only when a shadow-casting part has moved since the last draw
+    const casters = this._casters || (this._casters = Object.values(this.device.meshes).filter((m) => m.castShadow));
+    const sig = this._shadowSig || (this._shadowSig = new Float64Array(casters.length * 17).fill(NaN));
+    let moved = false;
+    for (let i = 0, o = 0; i < casters.length; i++, o += 17) {
+      const e = casters[i].matrix.elements, vis = casters[i].visible ? 1 : 0;
+      if (sig[o] !== vis) { sig[o] = vis; moved = true; }
+      for (let j = 0; j < 16; j++) if (sig[o + 1 + j] !== e[j]) { sig[o + 1 + j] = e[j]; moved = true; }
+    }
+    if (moved) this.key.shadow.needsUpdate = true;
     this.ledFill.intensity = d.ledStrip * d.acrylic * 1.2;
     // V3: interactive viewer only — no purple hot-spot on the top end of the left panel
     this.device.panelLMat.userData.tipQuiet.value = S.viewer > 0.5 ? 1 : 0;

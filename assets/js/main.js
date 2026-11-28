@@ -93,6 +93,7 @@ async function init() {
     return Math.min(82, THREE.MathUtils.radToDeg(f));
   };
   const resize = () => {
+    if (!params.has('pr')) pr = Math.min(pr, Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.6));   // [opt v3c]
     renderer.setPixelRatio(pr);
     renderer.setSize(W(), H(), false);
     post.composer.setPixelRatio(pr);
@@ -101,7 +102,13 @@ async function init() {
     for (const w of worlds) { w.camera.aspect = W() / H(); w.camera.updateProjectionMatrix(); w.setSize && w.setSize(W(), H(), pr); }
   };
   resize();
-  addEventListener('resize', () => { resize(); });
+  // [opt] coalesce bursts of resize events: reallocate render targets at most once per frame,
+  // at the start of the next frame and before it renders (same order as the V4 adaptive resize)
+  let resizePending = false;
+  addEventListener('resize', () => { resizePending = true; });
+  // [opt v3c] also notice a display-scale change that comes without a resize event
+  const watchDpr = () => { const q = matchMedia(`(resolution: ${devicePixelRatio}dppx)`); q.addEventListener('change', () => { resizePending = true; watchDpr(); }, { once: true }); };
+  watchDpr();
 
   // fov correction for narrow screens, used by file B's intro cameras as a scale
   const fovScale = (fov) => fovAdj(fov) / fov;
@@ -216,6 +223,13 @@ async function init() {
   let lastCh = -1, lastStep = -2, lastPr = -2, viewerOn = false;
   const prItems = [...document.querySelectorAll('#principle li')];
   const densBar = $('densBar'), densVal = $('densVal'), viewerLayer = $('viewerLayer'), vState = $('vState'), vStateBox = vState.parentElement, vProg = $('vProg');
+  // [opt] HUD writes: look the elements up once and touch the DOM only when a value actually changes
+  // (same values, same elements — repeated identical writes every frame are skipped)
+  const progEl = $('prog'), angleEl = $('angleVal');
+  const cacheOf = (el) => el.__hc || (el.__hc = {});
+  const setVar = (el, name, v) => { const c = cacheOf(el); if (c[name] !== v) { c[name] = v; el.style.setProperty(name, v); } };
+  const setSt = (el, prop, v) => { const c = cacheOf(el); if (c[prop] !== v) { c[prop] = v; el.style[prop] = v; } };
+  const setTxt = (el, v) => { const c = cacheOf(el); if (c.text !== v) { c.text = v; el.textContent = v; } };
 
   // ---------------- interactive viewer: drag to rotate, OPEN / CLOSE
   const V = P.viewer, pad = $('viewerPad'), btnOpen = $('btnOpen'), btnClose = $('btnClose');
@@ -266,15 +280,15 @@ async function init() {
     for (const r of ranged) {
       const fin = smooth(ramp(sq, r.a, r.a + 0.09));
       const fout = r.b >= 0.97 ? 1 : 1 - smooth(ramp(sq, r.b - 0.08, r.b));
-      r.el.style.setProperty('--in', fin.toFixed(4));
-      r.el.style.setProperty('--out', fout.toFixed(4));
-      r.el.style.visibility = fin * fout < 0.002 ? 'hidden' : 'visible';
+      setVar(r.el, '--in', fin.toFixed(4));
+      setVar(r.el, '--out', fout.toFixed(4));
+      setSt(r.el, 'visibility', fin * fout < 0.002 ? 'hidden' : 'visible');
     }
-    heroTitle.style.setProperty('--out', (1 - smooth(ramp(hq, 0.2, 0.34))).toFixed(4));
-    heroTitle.style.transform = `translateY(${(-hq * 120).toFixed(1)}px)`;
-    if (introDone) scrollHintEl.style.opacity = String(1 - ramp(hq, 0.02, 0.1));
-    for (const ph of phases) ph.el.style.setProperty('--in', (smooth(ramp(hq, ph.a, ph.a + 0.05)) * (1 - smooth(ramp(hq, ph.b - 0.05, ph.b)))).toFixed(3));
-    $('prog').style.width = `${(t / TOTAL) * 100}%`;
+    setVar(heroTitle, '--out', (1 - smooth(ramp(hq, 0.2, 0.34))).toFixed(4));
+    setSt(heroTitle, 'transform', `translateY(${(-hq * 120).toFixed(1)}px)`);
+    if (introDone) setSt(scrollHintEl, 'opacity', String(1 - ramp(hq, 0.02, 0.1)));
+    for (const ph of phases) setVar(ph.el, '--in', (smooth(ramp(hq, ph.a, ph.a + 0.05)) * (1 - smooth(ramp(hq, ph.b - 0.05, ph.b)))).toFixed(3));
+    setSt(progEl, 'width', `${(t / TOTAL) * 100}%`);
     let ci = 0; for (let i = 0; i < CHAPTERS.length; i++) if (t >= CHAPTERS[i][1] - 0.01) ci = i;
     if (ci !== lastCh) {
       lastCh = ci;
@@ -284,11 +298,11 @@ async function init() {
     }
     let si = -1; for (let i = 0; i < STEPS.length - 1; i++) if (t >= STEPS[i] && t < STEPS[i + 1]) si = i;
     if (si !== lastStep) { lastStep = si; railItems.forEach((li, i) => { li.classList.toggle('on', i === si); li.classList.toggle('done', si >= 0 && i < si); }); }
-    $('angleVal').textContent = Math.round(90 * mech(P.city.dev.panel));
+    setTxt(angleEl, String(Math.round(90 * mech(P.city.dev.panel))));
     let pi = -1; for (let i = 0; i < PRINCIPLE.length - 1; i++) if (t >= PRINCIPLE[i] && t < PRINCIPLE[i + 1]) pi = i;
     if (pi !== lastPr) { lastPr = pi; prItems.forEach((li, i) => li.classList.toggle('on', i === pi)); }
     const jam = P.city.jam;
-    densBar.style.width = `${12 + jam * 86}%`;
+    setSt(densBar, 'width', `${12 + jam * 86}%`);
     const dl = jam < 0.3 ? 'FLOW' : jam < 0.75 ? 'DENSE' : 'CONGESTED';
     if (densVal.textContent !== dl) densVal.textContent = dl;
     const vOn = t >= VIEWER[0] && t <= VIEWER[1];
@@ -296,7 +310,7 @@ async function init() {
     const vt = P.viewer.t, moving = vt > 0.002 && vt < 0.998;
     const label = moving ? (P.viewer.target > 0.5 ? 'DEPLOYING…' : 'RETRACTING…') : vt >= 0.998 ? 'DEPLOYED STATE' : 'CLOSED STATE';
     if (vState.textContent !== label) { vState.textContent = label; vStateBox.classList.toggle('open', vt >= 0.998); vStateBox.classList.toggle('moving', moving); }
-    vProg.style.width = `${vt * 100}%`;
+    setSt(vProg, 'width', `${vt * 100}%`);
   }
 
   // ---------------- render loop
@@ -306,20 +320,31 @@ async function init() {
   // full render in the same frame (resizing after the render left one cleared/black frame on
   // screen). Hysteresis: it only steps up again after 6 s of headroom and at most 3 times, so it
   // can no longer oscillate (each oscillation re-allocated every render target).
-  let ups = 0, lastChange = 0;
+  let ups = 0, lastChange = 0, upsWorld = -1;
   function adapt(now) {
     if (params.has('pr')) return;                       // fixed pixel ratio for testing
+    // [opt v3b] the 3 step-ups are granted again whenever the 3D world changes (city / studio / ...),
+    // so a slowdown in one heavy scene no longer locks the resolution low for the rest of the day.
+    // Within one world the V4 limit (max 3 step-ups, 6 s apart) still prevents oscillation.
+    // [opt v3c] the window moved to a display with a lower scale (e.g. laptop 125% -> HDMI 100%):
+    // drop the render scale to that display's own limit instead of rendering extra pixels there.
+    const prCap = Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.6);
+    if (pr > prCap + 0.01) { pr = prCap; resize(); lastChange = now; }
+    const wNow = Math.round(P.world);
+    if (wNow !== upsWorld) { upsWorld = wNow; ups = 0; }
     acc += lastDt; frames++;
     if (acc < 1.5) return;
     const ft = acc / frames; acc = 0; frames = 0;
     const maxPr = Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.6);
     if (ft > 1 / 38 && pr > 0.75) { pr = Math.max(0.75, +(pr - 0.15).toFixed(2)); resize(); lastChange = now; }
-    else if (ft < 1 / 57 && ups < 3 && now - lastChange > 6 && pr < maxPr - 0.05) { pr = Math.min(+(pr + 0.1).toFixed(2), maxPr); resize(); lastChange = now; ups++; }
+    // [opt v3b] step-up limit was maxPr - 0.05, so recovery stopped at 0.95 when the limit is 1.0
+    else if (ft < 1 / 57 && ups < 3 && now - lastChange > 6 && pr < maxPr - 0.001) { pr = Math.min(+(pr + 0.1).toFixed(2), maxPr); resize(); lastChange = now; ups++; }
   }
   let lastDt = 0;
   function frame() {
     const dt = Math.min(clock.getDelta(), 0.1);
     t += dt; lastDt = dt;
+    if (resizePending) { resizePending = false; resize(); }
     adapt(t);
     wheelStep(dt);
     const dk = 1 - Math.pow(0.002, dt);
