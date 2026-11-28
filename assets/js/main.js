@@ -154,7 +154,7 @@ async function init() {
         const z = 1 + (narrow ? 0.32 : 0.3) * f;
         sc.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(sc.fov) / 2) * z));
         const w = W(), h = H();
-        sc.setViewOffset(w, h, narrow ? 0 : w * 0.1 * f, narrow ? h * 0.2 * f : 0, w, h);
+        sc.setViewOffset(w, h, narrow ? 0 : w * 0.075 * f, narrow ? h * 0.2 * f : 0, w, h);
       } else if (sc.view && sc.view.enabled) sc.clearViewOffset();
       sc.updateProjectionMatrix();
     }

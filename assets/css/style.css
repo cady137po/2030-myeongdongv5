@@ -213,14 +213,16 @@ em { font-style: normal; color: var(--hi); }
 #sKr { margin-top: 26px; max-width: 420px; }
 .stmt { position: absolute; left: var(--pad); top: clamp(110px, 17vh, 170px); max-width: 560px; opacity: 0; }
 .stmt .kr-md { margin-top: 22px; color: var(--text-2); max-width: 420px; }
-.principle { position: absolute; right: calc(var(--pad) + 70px); top: 50%; transform: translateY(-50%); width: min(330px, 27vw); opacity: 0; }   /* V3: narrow right column, product framed to its left */
-.principle ol { list-style: none; display: grid; gap: 4px; }
-.principle li { padding: 16px 0 16px 18px; border-left: 1px solid rgba(217,184,255,.16); color: rgba(165,160,178,.45); transition: color .5s, border-color .5s, padding .5s var(--ease); }
-.principle li b { display: block; font-size: 12px; letter-spacing: .3em; font-weight: 600; margin-bottom: 6px; }
-.principle li span { font-size: 14px; line-height: 1.6; }
-.principle li.on { color: var(--text); border-left-color: var(--violet2); padding-left: 24px; box-shadow: inset 2px 0 0 var(--violet2); }
-.principle li.on b { color: var(--hi); }
-.principle li.on span { color: var(--text-2); }
+/* V6 — HOW IT WORKS: larger, brighter Pretendard typography; wider column kept clear of the 01–08 rail */
+.principle { position: absolute; right: calc(var(--pad) + 112px); top: 46%; transform: translateY(-50%); width: clamp(360px, 25vw, 440px); opacity: 0; font-family: 'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+.principle .eyebrow { font-size: clamp(16px, 1vw, 20px); font-weight: 600; letter-spacing: .2em; color: #D9C6FF; margin: 0 0 clamp(14px, 2vh, 24px); }
+.principle ol { list-style: none; display: grid; gap: clamp(2px, .6vh, 8px); }
+.principle li { padding: clamp(11px, 1.6vh, 18px) 0 clamp(11px, 1.6vh, 18px) 22px; border-left: 1px solid rgba(217,184,255,.22); transition: border-color .5s, padding .5s var(--ease); }
+.principle li b { display: block; font-size: clamp(17px, 1.15vw, 22px); letter-spacing: .17em; font-weight: 600; line-height: 1.25; margin-bottom: clamp(6px, .9vh, 10px); color: rgba(178,173,192,.72); transition: color .5s; }
+.principle li span { display: block; font-size: clamp(16px, .95vw, 18px); line-height: 1.65; letter-spacing: -.02em; font-weight: 450; color: rgba(222,218,232,.7); word-break: keep-all; transition: color .5s; }
+.principle li.on { border-left-color: var(--violet2); padding-left: 28px; box-shadow: inset 2px 0 0 var(--violet2); }
+.principle li.on b { color: #B57CFF; }
+.principle li.on span { color: #EDEBF3; }
 
 /* viewer */
 .viewer { pointer-events: none; }
@@ -256,15 +258,17 @@ em { font-style: normal; color: var(--hi); }
 #oSave { margin-top: 6px; }
 
 @media (min-width: 821px) and (max-width: 1100px) {
-  .principle { width: 300px; right: calc(var(--pad) + 40px); }
-  .principle li span { font-size: 13px; }
+  .principle { width: 340px; right: calc(var(--pad) + 84px); }
 }
 @media (max-width: 820px) {
   .density, .principle, .v-ctrl { right: var(--pad); }
-  .principle { top: auto; bottom: 6vh; transform: none; width: auto; left: var(--pad); }
-  .principle li { padding: 8px 0 8px 14px; }
-  .principle li span { display: none; }
-  .principle { background: linear-gradient(180deg, rgba(5,4,9,0) 0%, rgba(5,4,9,.55) 30%); padding-top: 18px; }
+  /* V6 mobile: product on top (framed up in main.js), steps stacked below — descriptions stay visible */
+  .principle { top: auto; bottom: 4vh; transform: none; width: auto; left: var(--pad); right: calc(var(--pad) + 40px); }
+  .principle .eyebrow { font-size: 13px; margin-bottom: 10px; }
+  .principle li { padding: 7px 0 7px 14px; }
+  .principle li.on { padding-left: 18px; }
+  .principle li b { font-size: 13px; letter-spacing: .15em; margin-bottom: 3px; }
+  .principle li span { font-size: 13.5px; line-height: 1.55; }
   .density { width: 160px; top: 84px; bottom: auto; }
   .street-cap .kr-lg { white-space: normal; width: 80vw; }
   .viewer-pad { left: 4%; right: 4%; top: 22%; bottom: 30%; }

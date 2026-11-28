@@ -173,7 +173,9 @@ export function buildTimeline(P) {
   stmt('st_c', 52.4, 2.8);
   T(SD, { ledInd: 0.35 }, 52.4, 1.0);
   CAM(CS, { x: 2.9, y: 1.2, z: 3.9, tx: 1.05, ty: 0.32, tz: 0, fov: 30 }, 55.0, 2.4);       // wide 3/4 for the principle
-  tl.fromTo('#principle', { autoAlpha: 0, x: 30 }, { autoAlpha: 1, x: 0, duration: 0.7, ease: 'power3.out' }, 55.4);
+  // V6: the column fades in once the camera / product framing has settled (it ran 55.0 → 57.4),
+  // so the text never sits over the product while it is still moving into place
+  tl.fromTo('#principle', { autoAlpha: 0, x: 30 }, { autoAlpha: 1, x: 0, duration: 0.7, ease: 'power3.out' }, 57.3);
   T(ST, { frame: 1 }, 55.0, 2.4);                                                            // V3: product left / text right
   // DETECT
   T(SD, { ledInd: 1 }, 56.2, 0.6); T(SD, { ledInd: 0.45 }, 57.0, 0.6); T(SD, { ledInd: 1 }, 57.8, 0.6);
