@@ -56,14 +56,68 @@ function acrylicEdgePatch(mat, edgeColor, strength) {
   mat.customProgramCacheKey = () => 'acrylic-edge';
 }
 
+// V7 — SMOKED ACRYLIC BODY. The dark body parts (base, housings, panels, warning modules)
+// were a dark rough metal that read as matte plastic. They are now a black smoked acrylic /
+// polycarbonate: glossy dielectric surface + clear coat (crisp reflections that roll over the
+// filleted edges), a deep violet interior, light that "pipes" along the rounded edges the way
+// real acrylic edges do, and — where the scene already renders a transmission pass (studio) —
+// real, heavily-attenuated light transmission. Colour stays near-black; nothing is made pale.
+// SMOKE uniforms are shared by every body material so all scenes / all instances match.
+export const SMOKE = {
+  inner: { value: 0.0 },   // LED-driven interior glow 0..1 (set from device state)
+  tint: { value: new THREE.Color(0.024, 0.010, 0.048) },
+  edgeTint: { value: new THREE.Color(0.20, 0.085, 0.40) },
+};
+function smokePatch(mat, strength = 1) {
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.uSmInner = SMOKE.inner; sh.uniforms.uSmTint = SMOKE.tint; sh.uniforms.uSmEdge = SMOKE.edgeTint;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSmN;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSmN = normal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSmN;\nuniform float uSmInner;\nuniform vec3 uSmTint, uSmEdge;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec3 on = normalize(vSmN);
+          float ax = max(abs(on.x), max(abs(on.y), abs(on.z)));
+          float fil = smoothstep(0.985, 0.80, ax);                       // 1 on the fillet radii
+          float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+          float depth = pow(facing, 1.6);                                 // looking into the material
+          float lit = 0.35 + 0.65 * uSmInner;
+          totalEmissiveRadiance += uSmTint * depth * lit * ${strength.toFixed(2)};
+          totalEmissiveRadiance += uSmEdge * fil * (0.25 + 0.75 * (1.0 - facing)) * (0.18 + 0.82 * uSmInner) * ${strength.toFixed(2)};
+        }`)
+      // glossy surface: keep crisp highlights but roll off hot-spots so they never bloom into blobs
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directSpecular /= 1.0 + dot(reflectedLight.directSpecular, vec3(0.6));
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularDirect /= 1.0 + dot(clearcoatSpecularDirect, vec3(0.6));
+        #endif`);
+  };
+  mat.customProgramCacheKey = () => prevKey() + '|smoke' + strength;
+  mat.userData.smoke = strength;
+}
+
 export function makeDeviceMaterials({ transmission = true } = {}) {
-  const metal = new THREE.MeshPhysicalMaterial({
-    color: 0x0d0c11, metalness: 0.8, roughness: 0.4,
-    clearcoat: 0.08, clearcoatRoughness: 0.5, envMapIntensity: 1.0,
-  });
+  const smoke = {
+    color: 0x08070d, metalness: 0.0, roughness: 0.2, ior: 1.49,
+    specularIntensity: 0.42, specularColor: new THREE.Color(0.85, 0.78, 1.0),
+    clearcoat: 0.42, clearcoatRoughness: 0.09, envMapIntensity: 0.75,
+  };
+  // real transmission only where a transmission pass already exists (studio acrylic);
+  // heavy violet-black attenuation keeps the body dark — you see light, not through it.
+  const trans = transmission ? {
+    transmission: 0.55, thickness: 0.05,
+    attenuationColor: new THREE.Color(0.30, 0.20, 0.46), attenuationDistance: 0.022,
+  } : {};
+  const metal = new THREE.MeshPhysicalMaterial({ ...smoke, ...trans });
   const metalDark = new THREE.MeshPhysicalMaterial({
-    color: 0x07070a, metalness: 0.7, roughness: 0.5, envMapIntensity: 0.7,
+    ...smoke, color: 0x050408, roughness: 0.28, clearcoat: 0.3, clearcoatRoughness: 0.14, envMapIntensity: 0.6,
   });
+  smokePatch(metal, 1);
+  smokePatch(metalDark, 0.6);
   const led = new THREE.MeshBasicMaterial({ color: 0xffffff });
   let acrylic;
   if (transmission) {
@@ -120,7 +174,10 @@ export function defaultDeviceState() {
 function tipQuietMaterial(base) {
   const m = base.clone();
   m.userData.tipQuiet = { value: 0 };
-  m.onBeforeCompile = (sh) => {
+  if (base.userData.smoke) smokePatch(m, base.userData.smoke);   // V7: same smoked-acrylic look as the other panel
+  const smokeCompile = m.onBeforeCompile, smokeKey = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    smokeCompile.call(m, sh, r);
     sh.uniforms.uTipQuiet = m.userData.tipQuiet;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTipN;')
@@ -135,7 +192,7 @@ function tipQuietMaterial(base) {
           clearcoatSpecularDirect *= 1.0 - tipMask;
         #endif`);
   };
-  m.customProgramCacheKey = () => 'panel-tip-quiet';
+  m.customProgramCacheKey = () => smokeKey() + '|panel-tip-quiet';
   return m;
 }
 
@@ -172,6 +229,7 @@ export class Device {
     this.ledMats.ind.color.copy(PURPLE).multiplyScalar(0.05 + st.ledInd * 6.0);
     this.mats.acrylic.userData.edge.value = st.edge;
     this.meshes.acrylic.visible = st.acrylic > 0.002;
+    SMOKE.inner.value = clamp01(0.3 * st.ledInd + 0.75 * Math.max(st.ledWarn, st.ledStrip));   // V7
   }
 }
 
@@ -234,6 +292,7 @@ export class DeviceArray {
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
     this.mats.acrylic.userData.edge.value = st.edge;
+    SMOKE.inner.value = clamp01(0.3 * st.ledInd + 0.75 * Math.max(st.ledWarn, st.ledStrip));   // V7
   }
 }
 

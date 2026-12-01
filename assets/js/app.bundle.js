@@ -23527,20 +23527,63 @@ uniform vec3 uEdgeColor;`).replace("#include <emissivemap_fragment>", `#include 
         totalEmissiveRadiance += uEdgeColor * (edgeMask * 3.0 + 0.02) * uEdge;`);
     }, mat2.customProgramCacheKey = () => "acrylic-edge";
   }
+  var SMOKE = {
+    inner: { value: 0 },
+    // LED-driven interior glow 0..1 (set from device state)
+    tint: { value: new Color(0.024, 0.01, 0.048) },
+    edgeTint: { value: new Color(0.2, 0.085, 0.4) }
+  };
+  function smokePatch(mat2, strength = 1) {
+    let prev = mat2.onBeforeCompile, prevKey = mat2.customProgramCacheKey ? mat2.customProgramCacheKey.bind(mat2) : () => "";
+    mat2.onBeforeCompile = (sh2, r) => {
+      prev && prev.call(mat2, sh2, r), sh2.uniforms.uSmInner = SMOKE.inner, sh2.uniforms.uSmTint = SMOKE.tint, sh2.uniforms.uSmEdge = SMOKE.edgeTint, sh2.vertexShader = sh2.vertexShader.replace("#include <common>", `#include <common>
+varying vec3 vSmN;`).replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
+vSmN = normal;`), sh2.fragmentShader = sh2.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vSmN;
+uniform float uSmInner;
+uniform vec3 uSmTint, uSmEdge;`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        {
+          vec3 on = normalize(vSmN);
+          float ax = max(abs(on.x), max(abs(on.y), abs(on.z)));
+          float fil = smoothstep(0.985, 0.80, ax);                       // 1 on the fillet radii
+          float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+          float depth = pow(facing, 1.6);                                 // looking into the material
+          float lit = 0.35 + 0.65 * uSmInner;
+          totalEmissiveRadiance += uSmTint * depth * lit * ${strength.toFixed(2)};
+          totalEmissiveRadiance += uSmEdge * fil * (0.25 + 0.75 * (1.0 - facing)) * (0.18 + 0.82 * uSmInner) * ${strength.toFixed(2)};
+        }`).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+        reflectedLight.directSpecular /= 1.0 + dot(reflectedLight.directSpecular, vec3(0.6));
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularDirect /= 1.0 + dot(clearcoatSpecularDirect, vec3(0.6));
+        #endif`);
+    }, mat2.customProgramCacheKey = () => prevKey() + "|smoke" + strength, mat2.userData.smoke = strength;
+  }
   function makeDeviceMaterials({ transmission = !0 } = {}) {
-    let metal = new MeshPhysicalMaterial({
-      color: 855057,
-      metalness: 0.8,
-      roughness: 0.4,
-      clearcoat: 0.08,
-      clearcoatRoughness: 0.5,
-      envMapIntensity: 1
-    }), metalDark = new MeshPhysicalMaterial({
-      color: 460554,
-      metalness: 0.7,
-      roughness: 0.5,
-      envMapIntensity: 0.7
-    }), led = new MeshBasicMaterial({ color: 16777215 }), acrylic;
+    let smoke = {
+      color: 526093,
+      metalness: 0,
+      roughness: 0.2,
+      ior: 1.49,
+      specularIntensity: 0.42,
+      specularColor: new Color(0.85, 0.78, 1),
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.09,
+      envMapIntensity: 0.75
+    }, trans = transmission ? {
+      transmission: 0.55,
+      thickness: 0.05,
+      attenuationColor: new Color(0.3, 0.2, 0.46),
+      attenuationDistance: 0.022
+    } : {}, metal = new MeshPhysicalMaterial({ ...smoke, ...trans }), metalDark = new MeshPhysicalMaterial({
+      ...smoke,
+      color: 328712,
+      roughness: 0.28,
+      clearcoat: 0.3,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 0.6
+    });
+    smokePatch(metal, 1), smokePatch(metalDark, 0.6);
+    let led = new MeshBasicMaterial({ color: 16777215 }), acrylic;
     return transmission ? acrylic = new MeshPhysicalMaterial({
       color: 15985919,
       metalness: 0,
@@ -23596,8 +23639,10 @@ uniform vec3 uEdgeColor;`).replace("#include <emissivemap_fragment>", `#include 
   }
   function tipQuietMaterial(base) {
     let m = base.clone();
-    return m.userData.tipQuiet = { value: 0 }, m.onBeforeCompile = (sh2) => {
-      sh2.uniforms.uTipQuiet = m.userData.tipQuiet, sh2.vertexShader = sh2.vertexShader.replace("#include <common>", `#include <common>
+    m.userData.tipQuiet = { value: 0 }, base.userData.smoke && smokePatch(m, base.userData.smoke);
+    let smokeCompile = m.onBeforeCompile, smokeKey = m.customProgramCacheKey.bind(m);
+    return m.onBeforeCompile = (sh2, r) => {
+      smokeCompile.call(m, sh2, r), sh2.uniforms.uTipQuiet = m.userData.tipQuiet, sh2.vertexShader = sh2.vertexShader.replace("#include <common>", `#include <common>
 varying vec3 vTipN;`).replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
 vTipN = normal;`), sh2.fragmentShader = sh2.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vTipN;
@@ -23608,7 +23653,7 @@ uniform float uTipQuiet;`).replace("#include <lights_fragment_end>", `#include <
         #ifdef USE_CLEARCOAT
           clearcoatSpecularDirect *= 1.0 - tipMask;
         #endif`);
-    }, m.customProgramCacheKey = () => "panel-tip-quiet", m;
+    }, m.customProgramCacheKey = () => smokeKey() + "|panel-tip-quiet", m;
   }
   var Device = class {
     constructor(parts, mats) {
@@ -23624,7 +23669,7 @@ uniform float uTipQuiet;`).replace("#include <lights_fragment_end>", `#include <
     set(st) {
       for (let [name, mesh] of Object.entries(this.meshes))
         partMatrix(name, this.parts[name], st, mesh.matrix), mesh.matrixWorldNeedsUpdate = !0;
-      this.ledMats.warn.color.copy(PURPLE).multiplyScalar(0.05 + st.ledWarn * 7), this.ledMats.strip.color.copy(PURPLE).multiplyScalar(0.05 + st.ledStrip * 8), this.ledMats.ind.color.copy(PURPLE).multiplyScalar(0.05 + st.ledInd * 6), this.mats.acrylic.userData.edge.value = st.edge, this.meshes.acrylic.visible = st.acrylic > 2e-3;
+      this.ledMats.warn.color.copy(PURPLE).multiplyScalar(0.05 + st.ledWarn * 7), this.ledMats.strip.color.copy(PURPLE).multiplyScalar(0.05 + st.ledStrip * 8), this.ledMats.ind.color.copy(PURPLE).multiplyScalar(0.05 + st.ledInd * 6), this.mats.acrylic.userData.edge.value = st.edge, this.meshes.acrylic.visible = st.acrylic > 2e-3, SMOKE.inner.value = clamp01(0.3 * st.ledInd + 0.75 * Math.max(st.ledWarn, st.ledStrip));
     }
   }, DeviceArray = class {
     constructor(parts, mats, placements) {
@@ -23654,7 +23699,7 @@ uniform float uTipQuiet;`).replace("#include <lights_fragment_end>", `#include <
       }
       for (let im of Object.values(this.inst))
         im.instanceMatrix.needsUpdate = !0, im.instanceColor && (im.instanceColor.needsUpdate = !0);
-      this.mats.acrylic.userData.edge.value = st.edge;
+      this.mats.acrylic.userData.edge.value = st.edge, SMOKE.inner.value = clamp01(0.3 * st.ledInd + 0.75 * Math.max(st.ledWarn, st.ledStrip));
     }
   };
   function sequenceState(t, out = defaultDeviceState()) {
@@ -26744,7 +26789,7 @@ uniform float uSweepX, uSweepK;`).replace("#include <emissivemap_fragment>", `#i
     params.has("pr") && (pr = parseFloat(params.get("pr"))), renderer.setPixelRatio(pr);
     let W = () => innerWidth, H = () => innerHeight;
     renderer.setSize(W(), H(), !1), setLoad(0.05, "TYPE"), await loadFont(EMB ? b64buf(EMB.font) : asset("fonts/PretendardVariable.woff2")), setLoad(0.15, "DEVICE MODEL");
-    let rig = await loadDeviceRig(EMB ? b64buf(EMB.glb) : asset("models/emergency-path-device.glb"));
+    let rig = await loadDeviceRig(EMB ? b64buf(EMB.glb) : asset("models/emergency-path-device.glb?v=v7"));
     setLoad(0.3, "LIGHT"), await nextFrame();
     let envCity = neonEnv(renderer), envStudio = studioEnv(renderer), lights = new LightsWorld({ count: mobile ? 80 : 120 });
     setLoad(0.38, "MYEONGDONG 2030"), await nextFrame();

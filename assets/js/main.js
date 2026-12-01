@@ -67,7 +67,7 @@ async function init() {
   setLoad(0.05, 'TYPE');
   await loadFont(EMB ? b64buf(EMB.font) : asset('fonts/PretendardVariable.woff2'));
   setLoad(0.15, 'DEVICE MODEL');
-  const rig = await loadDeviceRig(EMB ? b64buf(EMB.glb) : asset('models/emergency-path-device.glb'));
+  const rig = await loadDeviceRig(EMB ? b64buf(EMB.glb) : asset('models/emergency-path-device.glb?v=v7'));
   setLoad(0.3, 'LIGHT'); await nextFrame();
   const envCity = neonEnv(renderer);
   const envStudio = studioEnv(renderer);
